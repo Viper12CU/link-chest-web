@@ -6,31 +6,49 @@ import { Icon } from "@/components/atoms/Icon";
 import { ModalShell } from "@/components/molecules/ModalShell";
 import { PrimaryButton } from "@/components/atoms/PrimaryButton";
 import { SecondaryButton } from "@/components/atoms/SecondaryButton";
-import { notifyInfo, toastBackupExported } from "@/lib/toasts";
-
-const DEMO_BACKUP = {
-  app: "link-chest",
-  exportedAt: new Date().toISOString(),
-  user: "demo@linkchest.app",
-  links: [],
-  categories: [],
-};
+import { deleteAccountAction } from "@/app/actions/auth";
+import { exportBackupAction } from "@/app/actions/profile";
+import { notifyError, toastBackupExported } from "@/lib/toasts";
 
 export function DangerZone() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify(DEMO_BACKUP, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "link-chest-backup.json";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    toastBackupExported();
+  async function exportBackup() {
+    setExporting(true);
+    try {
+      const backup = await exportBackupAction();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `link-chest-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toastBackupExported();
+    } catch {
+      notifyError("No se pudo exportar", "Inténtalo de nuevo en unos segundos.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function deleteAccount() {
+    setDeleting(true);
+    try {
+      await deleteAccountAction();
+    } catch (error) {
+      setDeleting(false);
+      setConfirmOpen(false);
+      notifyError(
+        "No se pudo eliminar la cuenta",
+        error instanceof Error ? error.message : "Inténtalo de nuevo en unos segundos."
+      );
+    }
   }
 
   return (
@@ -46,9 +64,14 @@ export function DangerZone() {
         Descarga tu colección antes de hacer cambios irreversibles.
       </p>
       <div className="flex flex-wrap gap-3">
-        <SecondaryButton type="button" onClick={exportBackup} className="inline-flex items-center gap-2">
+        <SecondaryButton
+          type="button"
+          onClick={exportBackup}
+          disabled={exporting}
+          className="inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+        >
           <Icon name="download" className="text-[15px]" />
-          Exportar backup JSON
+          {exporting ? "Preparando…" : "Exportar backup JSON"}
         </SecondaryButton>
         <button
           type="button"
@@ -66,8 +89,8 @@ export function DangerZone() {
       {confirmOpen ? (
         <ModalShell eyebrow="Eliminar cuenta" title="¿Seguro que quieres irte?" onClose={() => setConfirmOpen(false)} small>
           <p className="text-[13.5px] leading-[1.6] text-muted">
-            Se borrarán tus enlaces y cofres de demostración. Escribe <strong className="text-text">ELIMINAR</strong>{" "}
-            para confirmar.
+            Se borrarán permanentemente tu cuenta, tus enlaces y tus cofres. Escribe{" "}
+            <strong className="text-text">ELIMINAR</strong> para confirmar.
           </p>
           <input
             value={confirmText}
@@ -77,19 +100,16 @@ export function DangerZone() {
             className="mt-[14px] w-full rounded-[11px] border border-line bg-[#fbfcfa] px-[13px] py-3 text-text outline-none transition-all duration-200 focus:border-danger focus:shadow-[0_0_0_3px_rgba(217,83,79,.15)] dark:bg-[#1b231d]"
           />
           <div className="mt-[16px] flex justify-end gap-3">
-            <SecondaryButton type="button" onClick={() => setConfirmOpen(false)}>
+            <SecondaryButton type="button" onClick={() => setConfirmOpen(false)} disabled={deleting}>
               Cancelar
             </SecondaryButton>
             <PrimaryButton
               type="button"
-              disabled={confirmText.trim().toUpperCase() !== "ELIMINAR"}
-              onClick={() => {
-                setConfirmOpen(false);
-                notifyInfo("Demo", "Tu cuenta de demostración sigue intacta.");
-              }}
+              disabled={confirmText.trim().toUpperCase() !== "ELIMINAR" || deleting}
+              onClick={deleteAccount}
               className="bg-danger text-white hover:bg-danger disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
             >
-              Eliminar definitivamente
+              {deleting ? "Eliminando…" : "Eliminar definitivamente"}
             </PrimaryButton>
           </div>
         </ModalShell>

@@ -7,10 +7,15 @@ import { ProfileSecurity } from "@/components/organisms/ProfileSecurity";
 import { DangerZone } from "@/components/organisms/DangerZone";
 import { SectionHeading } from "@/components/molecules/SectionHeading";
 
-const DEMO_NAME = "Demo User";
-const DEMO_EMAIL = "demo@linkchest.app";
-
-export function ProfilePage() {
+export function ProfilePage({
+  name,
+  email,
+  stats,
+}: {
+  name: string;
+  email: string;
+  stats: { links: number; categories: number };
+}) {
   return (
     <ProfileTemplate>
       <SectionHeading
@@ -25,10 +30,10 @@ export function ProfilePage() {
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="grid gap-4">
             <div className="animate-auth-in-right" style={{ animationDelay: "60ms" }}>
-              <ProfileHeader name={DEMO_NAME} email={DEMO_EMAIL} />
+              <ProfileHeader name={name} email={email} stats={stats} />
             </div>
             <div className="animate-auth-in-right" style={{ animationDelay: "120ms" }}>
-              <ProfileEditForm initialName={DEMO_NAME} initialEmail={DEMO_EMAIL} />
+              <ProfileEditForm initialName={name} initialEmail={email} />
             </div>
           </div>
           <aside className="grid gap-4 lg:sticky lg:top-[84px]">

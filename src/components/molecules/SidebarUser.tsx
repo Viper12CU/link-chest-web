@@ -1,14 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/atoms/Icon";
 import { IconButton } from "@/components/atoms/IconButton";
+import { useDashboard } from "@/components/templates/DashboardProvider";
+import { signOutAction } from "@/app/actions/auth";
 
 export function SidebarUser() {
-  const router = useRouter();
-  const name = "Demo User";
-  const initial = (name.trim().charAt(0) || "L").toUpperCase();
+  const { userName, userEmail, userInitial } = useDashboard();
 
   return (
     <div className="flex items-center gap-[9px] pt-[18px]">
@@ -19,16 +18,20 @@ export function SidebarUser() {
         className="flex min-w-0 flex-1 items-center gap-[9px] rounded-[10px] transition-colors duration-200 hover:bg-surface-2"
       >
         <div className="grid h-[33px] w-[33px] shrink-0 place-items-center rounded-full bg-dark text-[10px] font-extrabold text-accent">
-          {initial}
+          {userInitial}
         </div>
-        <div className="grid flex-1">
-          <strong className="text-[11px] text-text">{name}</strong>
-          <span className="mt-0.5 text-[9px] text-muted">Cuenta personal</span>
+        <div className="grid min-w-0 flex-1">
+          <strong className="truncate text-[11px] text-text">{userName}</strong>
+          <span className="mt-0.5 truncate text-[9px] text-muted">
+            {userEmail || "Cuenta personal"}
+          </span>
         </div>
       </Link>
-      <IconButton type="button" title="Cerrar sesión" onClick={() => router.push("/login")}>
-        <Icon name="logout" />
-      </IconButton>
+      <form action={signOutAction}>
+        <IconButton type="submit" title="Cerrar sesión" aria-label="Cerrar sesión">
+          <Icon name="logout" />
+        </IconButton>
+      </form>
     </div>
   );
 }

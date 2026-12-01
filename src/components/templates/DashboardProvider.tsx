@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -14,25 +15,18 @@ import {
   toastCategoryCreated,
   toastCategoryDeleted,
   toastCategoryExists,
-  toastCategoryNotFound,
   toastCategoryProtected,
   toastCategoryUpdated,
   toastCopyFailed,
-  toastFavoriteAdded,
-  toastFavoriteRemoved,
   toastLinkCopied,
   toastLinkCreated,
   toastLinkDeleted,
   toastLinkUpdated,
+  notifyError,
 } from "@/lib/toasts";
 import { useDensity, useViewMode } from "@/lib/view-prefs";
 import {
-  CATEGORIES_INITIAL,
-  DEFAULT_CATEGORY,
-  DEFAULT_CATEGORY_ID,
-  LINKS_INITIAL,
-  RECENT_DATES,
-  UNCATEGORIZED,
+  isRecent,
   type Category,
   type DashboardView,
   type LinkDensity,
@@ -40,12 +34,26 @@ import {
   type LinkItem,
   type LinkViewMode,
 } from "@/data/dashboard";
+import {
+  createCategoryAction,
+  deleteCategoryAction,
+  updateCategoryAction,
+} from "@/app/actions/categories";
+import {
+  createLinkAction,
+  deleteLinkAction,
+  moveLinkAction,
+  updateLinkAction,
+} from "@/app/actions/links";
+import { fetchDashboardDataAction } from "@/app/actions/dashboard";
+import { RealtimeSync } from "@/components/organisms/RealtimeSync";
+import { useConfirm } from "@/components/templates/ConfirmProvider";
 
 export type LinkPayload = {
   title: string;
   description: string;
   url: string;
-  category: string;
+  categoryId: string;
 };
 
 export type CategoryPayload = {
@@ -53,8 +61,6 @@ export type CategoryPayload = {
   color: string;
   emoji: string;
 };
-
-const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 type DashboardContextValue = {
   categories: Category[];
@@ -67,34 +73,40 @@ type DashboardContextValue = {
   density: LinkDensity;
   searchQuery: string;
   dark: boolean;
-  openMenuId: number | null;
-  linkModal: { open: boolean; editingId: number | null };
-  categoryModal: { open: boolean; editingId: number | null };
+  openMenuId: string | null;
+  linkModal: { open: boolean; editingId: string | null };
+  categoryModal: { open: boolean; editingId: string | null };
+  moveLinkId: string | null;
+  defaultCategoryId: string;
+  userName: string;
+  userEmail: string;
+  userInitial: string;
   setCurrentView: (view: DashboardView) => void;
-  setActiveCategory: (category: string) => void;
+  setActiveCategory: (categoryId: string) => void;
   setActiveFilter: (filter: LinkFilter) => void;
   setViewMode: (mode: LinkViewMode) => void;
   setDensity: (density: LinkDensity) => void;
   setSearchQuery: (query: string) => void;
-  setOpenMenuId: (id: number | null) => void;
+  setOpenMenuId: (id: string | null) => void;
   toggleTheme: () => void;
   openNewLink: () => void;
-  openEditLink: (id: number) => void;
+  openEditLink: (id: string) => void;
   closeLinkModal: () => void;
-  saveLink: (payload: LinkPayload, editingId: number | null) => void;
-  copyLink: (id: number) => void;
-  promptChangeCategory: (id: number) => void;
-  toggleFavorite: (id: number) => void;
-  requestDeleteLink: (id: number) => void;
+  saveLink: (payload: LinkPayload, editingId: string | null) => Promise<void>;
+  copyLink: (id: string) => Promise<void>;
+  promptChangeCategory: (id: string) => void;
+  confirmMoveCategory: (categoryId: string) => Promise<void>;
+  closeMoveCategory: () => void;
+  requestDeleteLink: (id: string) => Promise<void>;
   openNewCategory: () => void;
-  openEditCategory: (id: number) => void;
+  openEditCategory: (id: string) => void;
   closeCategoryModal: () => void;
-  saveCategory: (payload: CategoryPayload, editingId: number | null) => void;
-  requestDeleteCategory: (id: number) => void;
-  openCategoryLinks: (name: string) => void;
+  saveCategory: (payload: CategoryPayload, editingId: string | null) => Promise<void>;
+  requestDeleteCategory: (id: string) => Promise<void>;
+  openCategoryLinks: (id: string) => void;
   closeAllOverlays: () => void;
   focusSearch: () => void;
-  countByCategory: (name: string) => number;
+  countByCategory: (id: string) => number;
 };
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
@@ -111,56 +123,71 @@ function readStoredTheme(): boolean {
   }
 }
 
-function readStoredActiveCategory(): string {
-  const fallback = CATEGORIES_INITIAL[0]?.name ?? DEFAULT_CATEGORY.name;
+function readStoredActiveCategory(categories: Category[]): string {
+  const fallback =
+    categories.find((c) => c.isDefault)?.id ?? categories[0]?.id ?? "";
   if (typeof window === "undefined") return fallback;
   try {
     const stored = window.localStorage.getItem(ACTIVE_CATEGORY_STORAGE_KEY);
     if (!stored || stored === "all") return fallback;
-    if (!CATEGORIES_INITIAL.some((c) => c.name === stored)) return fallback;
+    if (!categories.some((c) => c.id === stored)) return fallback;
     return stored;
   } catch {
     return fallback;
   }
 }
 
-export function DashboardProvider({ children }: { children: ReactNode }) {
-  const [categories, setCategories] = useState<Category[]>(CATEGORIES_INITIAL);
-  const [links, setLinks] = useState<LinkItem[]>(LINKS_INITIAL);
+export function DashboardProvider({
+  children,
+  initialCategories,
+  initialLinks,
+  userId,
+  userName,
+  userEmail,
+  userInitial,
+}: {
+  children: ReactNode;
+  initialCategories: Category[];
+  initialLinks: LinkItem[];
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userInitial: string;
+}) {
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const [links, setLinks] = useState<LinkItem[]>(initialLinks);
   const [currentView, setCurrentView] = useState<DashboardView>("links");
-  // Estado inicial SSR-seguro: idéntico en servidor y en la primera
-  // renderización del cliente para evitar hydration mismatch. El valor
-  // persistido en localStorage se restaura en un efecto tras el montaje.
+  const initialCategoriesRef = useRef(initialCategories);
   const [activeCategory, setActiveCategory] = useState<string>(
-    () => CATEGORIES_INITIAL[0]?.name ?? DEFAULT_CATEGORY.name
+    () => initialCategories.find((c) => c.isDefault)?.id ?? initialCategories[0]?.id ?? ""
   );
   const [activeFilter, setActiveFilter] = useState<LinkFilter>("all");
-  // Vista y densidad viven en store externo (localStorage, lectura por render).
-  // Sin estado local ni write-back: imposible clobber al navegar.
   const { viewMode, setViewMode } = useViewMode();
   const { density, setDensity } = useDensity();
+  const confirm = useConfirm();
   const [searchQuery, setSearchQuery] = useState("");
   const [dark, setDark] = useState<boolean>(false);
   const [hydrated, setHydrated] = useState(false);
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
-  const [linkModal, setLinkModal] = useState<{ open: boolean; editingId: number | null }>({
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [linkModal, setLinkModal] = useState<{ open: boolean; editingId: string | null }>({
     open: false,
     editingId: null,
   });
-  const [categoryModal, setCategoryModal] = useState<{ open: boolean; editingId: number | null }>({
+  const [categoryModal, setCategoryModal] = useState<{ open: boolean; editingId: string | null }>({
     open: false,
     editingId: null,
   });
+  const [moveLinkId, setMoveLinkId] = useState<string | null>(null);
+
+  const defaultCategoryId =
+    categories.find((c) => c.isDefault)?.id ?? categories[0]?.id ?? "";
 
   // Sincroniza con localStorage (sistema externo) tras la hidratación.
   // El render inicial es SSR-seguro; esta actualización única es intencionada.
   useEffect(() => {
-    // Restaura los valores persistidos solo en cliente, tras la hidratación.
-    /* eslint-disable react-hooks/set-state-in-effect -- hidratación SSR-segura, una sola vez */
-    setActiveCategory(readStoredActiveCategory());
+    setActiveCategory(readStoredActiveCategory(initialCategoriesRef.current));
     setDark(readStoredTheme());
     setHydrated(true);
-    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   useEffect(() => {
@@ -184,12 +211,22 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const toggleTheme = useCallback(() => setDark((v) => !v), []);
 
+  const refreshData = useCallback(async () => {
+    try {
+      const data = await fetchDashboardDataAction();
+      setCategories(data.categories);
+      setLinks(data.links);
+    } catch {
+      // La próxima actualización (realtime o navegación) reintentará.
+    }
+  }, []);
+
   const openNewLink = useCallback(() => {
     setOpenMenuId(null);
     setLinkModal({ open: true, editingId: null });
   }, []);
 
-  const openEditLink = useCallback((id: number) => {
+  const openEditLink = useCallback((id: string) => {
     setOpenMenuId(null);
     setLinkModal({ open: true, editingId: id });
   }, []);
@@ -198,19 +235,34 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     setLinkModal({ open: false, editingId: null });
   }, []);
 
-  const saveLink = useCallback((payload: LinkPayload, editingId: number | null) => {
-    if (editingId !== null) {
-      setLinks((prev) => prev.map((l) => (l.id === editingId ? { ...l, ...payload } : l)));
-      toastLinkUpdated();
-    } else {
-      setLinks((prev) => [{ id: Date.now(), ...payload, date: "Ahora", favorite: false }, ...prev]);
-      toastLinkCreated();
-    }
-    setLinkModal({ open: false, editingId: null });
-  }, []);
+  const saveLink = useCallback(
+    async (payload: LinkPayload, editingId: string | null) => {
+      if (editingId !== null) {
+        const result = await updateLinkAction({ id: editingId, ...payload });
+        if (!result.ok) {
+          notifyError("No se pudo actualizar", result.error);
+          return;
+        }
+        setLinks((prev) =>
+          prev.map((l) => (l.id === editingId ? { ...l, ...payload } : l))
+        );
+        toastLinkUpdated();
+      } else {
+        const result = await createLinkAction(payload);
+        if (!result.ok) {
+          notifyError("No se pudo guardar", result.error);
+          return;
+        }
+        setLinks((prev) => [result.data, ...prev]);
+        toastLinkCreated();
+      }
+      setLinkModal({ open: false, editingId: null });
+    },
+    []
+  );
 
   const copyLink = useCallback(
-    async (id: number) => {
+    async (id: string) => {
       const link = links.find((l) => l.id === id);
       if (!link) return;
       try {
@@ -224,126 +276,164 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     [links]
   );
 
-  const promptChangeCategory = useCallback(
-    (id: number) => {
-      const link = links.find((l) => l.id === id);
-      if (!link) return;
-      const names = categories.map((c) => c.name).join(", ");
-      const selected = prompt(`Nuevo cofre para "${link.title}"\n\nDisponibles: ${names}`, link.category);
-      if (selected) {
-        const match = categories.find((c) => c.name.toLowerCase() === selected.toLowerCase());
-        if (match) {
-          setLinks((prev) => prev.map((l) => (l.id === id ? { ...l, category: match.name } : l)));
-          toastCategoryChanged();
-        } else {
-          toastCategoryNotFound();
-        }
-      }
-      setOpenMenuId(null);
-    },
-    [categories, links]
-  );
-
-  const toggleFavorite = useCallback((id: number) => {
-    let next = false;
-    setLinks((prev) =>
-      prev.map((l) => {
-        if (l.id !== id) return l;
-        next = !l.favorite;
-        return { ...l, favorite: next };
-      })
-    );
-    // `next` se calcula en el actualizador de estado (igual que antes).
-    if (next) toastFavoriteAdded();
-    else toastFavoriteRemoved();
+  const promptChangeCategory = useCallback((id: string) => {
     setOpenMenuId(null);
+    setMoveLinkId(id);
   }, []);
 
+  const closeMoveCategory = useCallback(() => {
+    setMoveLinkId(null);
+  }, []);
+
+  const confirmMoveCategory = useCallback(
+    async (categoryId: string) => {
+      if (!moveLinkId) return;
+      const link = links.find((l) => l.id === moveLinkId);
+      if (!link || link.categoryId === categoryId) {
+        setMoveLinkId(null);
+        return;
+      }
+      const result = await moveLinkAction(moveLinkId, categoryId);
+      if (!result.ok) {
+        notifyError("No se pudo mover", result.error);
+        return;
+      }
+      setLinks((prev) =>
+        prev.map((l) => (l.id === moveLinkId ? { ...l, categoryId } : l))
+      );
+      toastCategoryChanged();
+      setMoveLinkId(null);
+    },
+    [moveLinkId, links]
+  );
+
   const requestDeleteLink = useCallback(
-    (id: number) => {
+    async (id: string) => {
       const link = links.find((l) => l.id === id);
       if (!link) return;
-      if (confirm(`¿Eliminar "${link.title}"?`)) {
+      const confirmed = await confirm({
+        eyebrow: "Eliminar enlace",
+        title: `¿Eliminar "${link.title}"?`,
+        description: "Esta acción no se puede deshacer.",
+        confirmLabel: "Eliminar",
+        tone: "danger",
+        icon: "trash",
+      });
+      if (!confirmed) {
+        setOpenMenuId(null);
+        return;
+      }
+      const result = await deleteLinkAction(id);
+      if (!result.ok) {
+        notifyError("No se pudo eliminar", result.error);
+      } else {
         setLinks((prev) => prev.filter((l) => l.id !== id));
         toastLinkDeleted();
       }
       setOpenMenuId(null);
     },
-    [links]
+    [links, confirm]
   );
 
   const openNewCategory = useCallback(() => {
     setCategoryModal({ open: true, editingId: null });
   }, []);
 
-  const openEditCategory = useCallback((id: number) => {
-    if (id === DEFAULT_CATEGORY_ID) {
-      toastCategoryProtected("editar");
-      return;
-    }
-    setCategoryModal({ open: true, editingId: id });
-  }, []);
+  const openEditCategory = useCallback(
+    (id: string) => {
+      if (id === defaultCategoryId) {
+        toastCategoryProtected("editar");
+        return;
+      }
+      setCategoryModal({ open: true, editingId: id });
+    },
+    [defaultCategoryId]
+  );
 
   const closeCategoryModal = useCallback(() => {
     setCategoryModal({ open: false, editingId: null });
   }, []);
 
   const saveCategory = useCallback(
-    (payload: CategoryPayload, editingId: number | null) => {
+    async (payload: CategoryPayload, editingId: string | null) => {
       const trimmed = payload.name.trim();
       if (!trimmed) return;
-      const color = HEX_COLOR.test(payload.color) ? payload.color : "#8a948a";
-      const emoji = payload.emoji.trim() || "📁";
+
       if (editingId !== null) {
-        if (editingId === DEFAULT_CATEGORY_ID) {
+        if (editingId === defaultCategoryId) {
           toastCategoryProtected("editar");
           return;
         }
-        const cat = categories.find((c) => c.id === editingId);
-        if (!cat) return;
-        const oldName = cat.name;
-        setCategories((prev) =>
-          prev.map((c) => (c.id === editingId ? { ...c, name: trimmed, color, emoji } : c))
-        );
-        setLinks((prev) => prev.map((l) => (l.category === oldName ? { ...l, category: trimmed } : l)));
-        if (oldName === activeCategory) setActiveCategory(trimmed);
-        toastCategoryUpdated();
-      } else {
-        if (categories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
-          toastCategoryExists();
+        const result = await updateCategoryAction({ id: editingId, ...payload });
+        if (!result.ok) {
+          if (result.error.includes("ya existe")) toastCategoryExists();
+          else notifyError("No se pudo actualizar", result.error);
           return;
         }
-        setCategories((prev) => [...prev, { id: Date.now(), name: trimmed, color, emoji }]);
+        setCategories((prev) =>
+          prev.map((c) => (c.id === editingId ? result.data : c))
+        );
+        toastCategoryUpdated();
+      } else {
+        const result = await createCategoryAction(payload);
+        if (!result.ok) {
+          if (result.error.includes("ya existe")) toastCategoryExists();
+          else notifyError("No se pudo crear", result.error);
+          return;
+        }
+        setCategories((prev) => [...prev, result.data]);
         toastCategoryCreated();
       }
       setCategoryModal({ open: false, editingId: null });
     },
-    [categories, activeCategory]
+    [defaultCategoryId]
   );
 
   const requestDeleteCategory = useCallback(
-    (id: number) => {
-      if (id === DEFAULT_CATEGORY_ID) {
+    async (id: string) => {
+      const cat = categories.find((c) => c.id === id);
+      if (!cat) return;
+      if (cat.isDefault) {
         toastCategoryProtected("eliminar");
         return;
       }
-      const cat = categories.find((c) => c.id === id);
-      if (!cat) return;
-      const count = links.filter((l) => l.category === cat.name).length;
-      if (!confirm(`¿Eliminar "${cat.name}"?${count ? ` Sus ${count} enlaces se moverán a "${UNCATEGORIZED}".` : ""}`)) return;
-      setLinks((prev) => prev.map((l) => (l.category === cat.name ? { ...l, category: UNCATEGORIZED } : l)));
-      const remaining = categories.filter((c) => c.id !== id);
-      setCategories(remaining);
-      if (cat.name === activeCategory) {
-        setActiveCategory(remaining[0]?.name ?? DEFAULT_CATEGORY.name);
+      const count = links.filter((l) => l.categoryId === id).length;
+      const defaultName =
+        categories.find((c) => c.id === defaultCategoryId)?.name ?? "Sin categoría";
+      const confirmed = await confirm({
+        eyebrow: "Eliminar cofre",
+        title: `¿Eliminar "${cat.name}"?`,
+        description: count
+          ? `Sus ${count} ${
+              count === 1 ? "enlace se moverá" : "enlaces se moverán"
+            } a "${defaultName}".`
+          : "Esta acción no se puede deshacer.",
+        confirmLabel: "Eliminar",
+        tone: "danger",
+        icon: "trash",
+      });
+      if (!confirmed) {
+        return;
       }
+      const result = await deleteCategoryAction(id);
+      if (!result.ok) {
+        notifyError("No se pudo eliminar", result.error);
+        return;
+      }
+      setLinks((prev) =>
+        prev.map((l) =>
+          l.categoryId === id ? { ...l, categoryId: defaultCategoryId } : l
+        )
+      );
+      setCategories((prev) => prev.filter((c) => c.id !== id));
+      if (activeCategory === id) setActiveCategory(defaultCategoryId);
       toastCategoryDeleted();
     },
-    [categories, links, activeCategory]
+    [categories, links, activeCategory, defaultCategoryId, confirm]
   );
 
-  const openCategoryLinks = useCallback((name: string) => {
-    setActiveCategory(name);
+  const openCategoryLinks = useCallback((id: string) => {
+    setActiveCategory(id);
     setCurrentView("links");
   }, []);
 
@@ -351,6 +441,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     setOpenMenuId(null);
     setLinkModal({ open: false, editingId: null });
     setCategoryModal({ open: false, editingId: null });
+    setMoveLinkId(null);
   }, []);
 
   const focusSearch = useCallback(() => {
@@ -358,23 +449,26 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const countByCategory = useCallback(
-    (name: string) => links.filter((l) => l.category === name).length,
+    (id: string) => links.filter((l) => l.categoryId === id).length,
     [links]
   );
 
   const filteredLinks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const nameById = new Map(categories.map((c) => [c.id, c.name]));
     return links.filter((l) => {
       const matchQuery =
-        !query || `${l.title} ${l.description} ${l.category} ${l.url}`.toLowerCase().includes(query);
-      const matchCat = l.category === activeCategory;
+        !query ||
+        `${l.title} ${l.description} ${nameById.get(l.categoryId) ?? ""} ${l.url}`
+          .toLowerCase()
+          .includes(query);
+      const matchCat = l.categoryId === activeCategory;
       const matchFilter =
         activeFilter === "all" ||
-        (activeFilter === "favorites" && l.favorite) ||
-        (activeFilter === "recent" && RECENT_DATES.includes(l.date));
+        (activeFilter === "recent" && isRecent(l.createdAt));
       return matchQuery && matchCat && matchFilter;
     });
-  }, [links, searchQuery, activeCategory, activeFilter]);
+  }, [links, searchQuery, activeCategory, activeFilter, categories]);
 
   const value: DashboardContextValue = {
     categories,
@@ -390,6 +484,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     openMenuId,
     linkModal,
     categoryModal,
+    moveLinkId,
+    defaultCategoryId,
+    userName,
+    userEmail,
+    userInitial,
     setCurrentView,
     setActiveCategory,
     setActiveFilter,
@@ -404,7 +503,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     saveLink,
     copyLink,
     promptChangeCategory,
-    toggleFavorite,
+    confirmMoveCategory,
+    closeMoveCategory,
     requestDeleteLink,
     openNewCategory,
     openEditCategory,
@@ -417,7 +517,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     countByCategory,
   };
 
-  return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
+  return (
+    <DashboardContext.Provider value={value}>
+      <RealtimeSync userId={userId} onChange={refreshData} />
+      {children}
+    </DashboardContext.Provider>
+  );
 }
 
 export function useDashboard(): DashboardContextValue {

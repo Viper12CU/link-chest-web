@@ -21,11 +21,12 @@ function CategoryModalForm({
 }: {
   editing: Category | null;
   onClose: () => void;
-  onSave: (payload: CategoryPayload, editingId: number | null) => void;
+  onSave: (payload: CategoryPayload, editingId: string | null) => Promise<void>;
 }) {
   const [name, setName] = useState(editing?.name ?? "");
   const [color, setColor] = useState(editing?.color ?? DEFAULT_COLOR);
   const [emoji, setEmoji] = useState(editing?.emoji ?? DEFAULT_EMOJI);
+  const [pending, setPending] = useState(false);
 
   return (
     <ModalShell
@@ -36,9 +37,17 @@ function CategoryModalForm({
     >
       <form
         className="grid gap-[15px]"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          onSave({ name, color, emoji: emoji.trim() || DEFAULT_EMOJI }, editing?.id ?? null);
+          setPending(true);
+          try {
+            await onSave(
+              { name, color, emoji: emoji.trim() || DEFAULT_EMOJI },
+              editing?.id ?? null
+            );
+          } finally {
+            setPending(false);
+          }
         }}
       >
         <FormField label="Nombre">
@@ -68,7 +77,9 @@ function CategoryModalForm({
           <SecondaryButton type="button" onClick={onClose}>
             Cancelar
           </SecondaryButton>
-          <PrimaryButton type="submit">Guardar</PrimaryButton>
+          <PrimaryButton type="submit" disabled={pending}>
+            {pending ? "Guardando…" : "Guardar"}
+          </PrimaryButton>
         </div>
       </form>
     </ModalShell>

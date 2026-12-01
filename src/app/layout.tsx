@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
 import Script from "next/script";
 import { AppToaster } from "@/components/molecules/AppToaster";
+import { ConfirmProvider } from "@/components/templates/ConfirmProvider";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -37,7 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="theme-init" strategy="beforeInteractive">
           {themeScript}
         </Script>
-        {children}
+        <ConfirmProvider>{children}</ConfirmProvider>
         <AppToaster />
       </body>
     </html>

@@ -8,7 +8,15 @@ import type { LoginInitialMode } from "@/components/pages/LoginPage";
 
 export type AuthMode = "login" | "register";
 
-export function LoginCard({ initialMode = "signin" }: { initialMode?: LoginInitialMode }) {
+export function LoginCard({
+  initialMode = "signin",
+  nextPath = "/dashboard",
+  initialError,
+}: {
+  initialMode?: LoginInitialMode;
+  nextPath?: string;
+  initialError?: string;
+}) {
   const [mode, setMode] = useState<AuthMode>("login");
   const isLogin = mode === "login";
 
@@ -47,6 +55,8 @@ export function LoginCard({ initialMode = "signin" }: { initialMode?: LoginIniti
       <LoginForm
         mode={mode}
         onToggleMode={() => setMode(isLogin ? "register" : "login")}
+        nextPath={nextPath}
+        initialError={initialError}
       />
     </div>
   );

@@ -11,9 +11,9 @@ export function CategoryChips() {
       {categories.map((c) => (
         <Chip
           key={c.id}
-          active={activeCategory === c.name}
-          onClick={() => setActiveCategory(c.name)}
-          title={`${countByCategory(c.name)} enlaces`}
+          active={activeCategory === c.id}
+          onClick={() => setActiveCategory(c.id)}
+          title={`${countByCategory(c.id)} enlaces`}
         >
           {c.emoji} {c.name}
         </Chip>

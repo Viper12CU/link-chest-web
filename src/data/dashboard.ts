@@ -1,66 +1,45 @@
 export type Category = {
-  id: number;
+  id: string;
   name: string;
   color: string;
   emoji: string;
+  isDefault: boolean;
 };
 
 export type LinkItem = {
-  id: number;
+  id: string;
   title: string;
   description: string;
   url: string;
-  category: string;
-  date: string;
-  favorite: boolean;
+  categoryId: string;
+  createdAt: string;
 };
 
 export type DashboardView = "links" | "stats" | "categories";
 
-export type LinkFilter = "all" | "recent" | "favorites";
+export type LinkFilter = "all" | "recent";
 
 export type LinkViewMode = "grid" | "list";
 
 export type LinkDensity = "comfortable" | "compact";
 
-export const DEFAULT_CATEGORY: Category = { id: 0, name: "General", color: "#8a948a", emoji: "📁" };
-
-export const DEFAULT_CATEGORY_ID = 0;
-
-export const UNCATEGORIZED = DEFAULT_CATEGORY.name;
-
-export const RECENT_DATES = ["Hoy", "Ayer"];
-
 export const ACTIVITY_BARS = [35, 58, 43, 78, 66, 91, 74];
 
 export const WEEK_LABELS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 
-export const CATEGORIES_INITIAL: Category[] = [
-  DEFAULT_CATEGORY,
-  { id: 1, name: "Desarrollo", color: "#5b9dff", emoji: "💻" },
-  { id: 2, name: "Diseño", color: "#c084fc", emoji: "🎨" },
-  { id: 3, name: "Productividad", color: "#f5b942", emoji: "⚡" },
-  { id: 4, name: "Recursos", color: "#5fc98a", emoji: "📦" },
-  { id: 5, name: "Inspiración", color: "#f27e8a", emoji: "💡" },
-];
-
-export const LINKS_INITIAL: LinkItem[] = [
-  { id: 1, title: "Next.js Documentation", description: "Documentación oficial para construir aplicaciones web modernas con React y Next.js.", url: "https://nextjs.org/docs", category: "Desarrollo", date: "Hoy", favorite: true },
-  { id: 2, title: "Linear", description: "Issue tracking y gestión de proyectos con una experiencia de usuario excelente.", url: "https://linear.app", category: "Productividad", date: "Hoy", favorite: false },
-  { id: 3, title: "Dribbble", description: "Inspiración visual, interfaces y trabajos de diseñadores de todo el mundo.", url: "https://dribbble.com", category: "Inspiración", date: "Ayer", favorite: true },
-  { id: 4, title: "Supabase", description: "La alternativa open source para crear backends rápidamente con Postgres.", url: "https://supabase.com", category: "Desarrollo", date: "Ayer", favorite: false },
-  { id: 5, title: "Figma Community", description: "Miles de recursos y archivos gratuitos para explorar, duplicar y aprender.", url: "https://www.figma.com/community", category: "Diseño", date: "3 oct", favorite: true },
-  { id: 6, title: "GitHub", description: "Plataforma para colaborar en proyectos de software y gestionar repositorios.", url: "https://github.com", category: "Desarrollo", date: "2 oct", favorite: false },
-  { id: 7, title: "Ray.so", description: "Crea imágenes bonitas de tus fragmentos de código para compartirlos.", url: "https://ray.so", category: "Recursos", date: "30 sep", favorite: false },
-  { id: 8, title: "Awwwards", description: "Premios y selección diaria de sitios web con diseños destacados.", url: "https://www.awwwards.com", category: "Diseño", date: "29 sep", favorite: true },
-  { id: 9, title: "React.dev", description: "Aprende React desde la documentación oficial y ejemplos interactivos.", url: "https://react.dev", category: "Desarrollo", date: "28 sep", favorite: false },
-  { id: 10, title: "Notion Templates", description: "Plantillas para organizar proyectos, notas, tareas y mucho más.", url: "https://www.notion.com/templates", category: "Productividad", date: "26 sep", favorite: false },
-  { id: 11, title: "Canva", description: "Herramientas sencillas para crear presentaciones, piezas gráficas y contenido.", url: "https://www.canva.com", category: "Diseño", date: "24 sep", favorite: false },
-  { id: 12, title: "roadmap.sh", description: "Roadmaps y guías comunitarias para aprender desarrollo de software.", url: "https://roadmap.sh", category: "Recursos", date: "22 sep", favorite: true },
-  { id: 13, title: "Awesome Selfhosted", description: "Colección de software libre que puedes alojar tú mismo.", url: "https://awesome-selfhosted.net", category: "Recursos", date: "20 sep", favorite: false },
-  { id: 14, title: "Mobbin", description: "Biblioteca de patrones y capturas de interfaces móviles para inspirarte.", url: "https://mobbin.com", category: "Inspiración", date: "18 sep", favorite: false },
-  { id: 15, title: "TypeScript Handbook", description: "Guía completa para entender y aprovechar TypeScript en tus proyectos.", url: "https://www.typescriptlang.org/docs/handbook", category: "Desarrollo", date: "16 sep", favorite: false },
-  { id: 16, title: "Unsplash", description: "Fotografías gratuitas de alta calidad para proyectos y diseños.", url: "https://unsplash.com", category: "Diseño", date: "14 sep", favorite: true },
+const MONTHS = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
 ];
 
 export function getDomain(url: string): string {
@@ -73,4 +52,52 @@ export function getDomain(url: string): string {
 
 export function iconForLink(link: Pick<LinkItem, "url">): string {
   return getDomain(link.url).charAt(0).toUpperCase();
+}
+
+export function formatRelativeDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const startOfDay = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86400000);
+  if (diffDays <= 0) return "Hoy";
+  if (diffDays === 1) return "Ayer";
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+}
+
+export function isRecent(iso: string): boolean {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return false;
+  return Date.now() - date.getTime() <= 2 * 86400000;
+}
+
+export function normalizeUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+export function isValidUrl(value: string): boolean {
+  try {
+    const url = new URL(normalizeUrl(value));
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+// La base de datos guarda colores en formato ARGB (#AARRGGBB).
+export function toCssColor(color: string): string {
+  const raw = color.replace("#", "").trim();
+  if (raw.length === 8) return `#${raw.slice(2)}`;
+  if (raw.length === 6) return `#${raw}`;
+  return "#8a948a";
+}
+
+export function toDbColor(color: string): string {
+  const raw = color.replace("#", "").trim().toLowerCase();
+  if (/^[0-9a-f]{8}$/.test(raw)) return `#${raw}`;
+  if (/^[0-9a-f]{6}$/.test(raw)) return `#ff${raw}`;
+  return "#ff8a948a";
 }

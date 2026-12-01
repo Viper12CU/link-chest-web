@@ -6,11 +6,10 @@ import { CategoryProgressRow } from "@/components/molecules/CategoryProgressRow"
 import { SectionHeading } from "@/components/molecules/SectionHeading";
 import { StatCard } from "@/components/molecules/StatCard";
 import { useDashboard } from "@/components/templates/DashboardProvider";
-import { ACTIVITY_BARS, WEEK_LABELS } from "@/data/dashboard";
+import { ACTIVITY_BARS, isRecent, WEEK_LABELS } from "@/data/dashboard";
 
 export function StatsView() {
   const { links, categories } = useDashboard();
-  const favorites = links.filter((l) => l.favorite).length;
   const total = Math.max(links.length, 1);
 
   return (
@@ -28,8 +27,12 @@ export function StatsView() {
       />
       <div className="mb-[18px] grid grid-cols-4 gap-[14px] max-[1100px]:grid-cols-2 max-[400px]:grid-cols-1">
         <StatCard icon="grid" value={links.length} label="Enlaces guardados" />
-        <StatCard icon="heart" value={favorites} label="Favoritos" />
         <StatCard icon="category" value={categories.length} label="Cofres" />
+        <StatCard
+          icon="calendar"
+          value={links.filter((l) => isRecent(l.createdAt)).length}
+          label="Esta semana"
+        />
         <StatCard icon="trend" value={87} label="Aperturas este mes" trend="+18%" />
       </div>
       <div className="grid grid-cols-[1.5fr_1fr] gap-[18px] max-[820px]:grid-cols-1">
@@ -70,7 +73,7 @@ export function StatsView() {
           </div>
           <div>
             {categories.map((c) => {
-              const n = links.filter((l) => l.category === c.name).length;
+              const n = links.filter((l) => l.categoryId === c.id).length;
               return (
                 <CategoryProgressRow
                   key={c.id}
