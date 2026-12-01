@@ -6,17 +6,24 @@ export function ModalShell({
   eyebrow,
   title,
   onClose,
+  onBackdropClick,
   small = false,
   children,
 }: {
   eyebrow: string;
   title: string;
   onClose: () => void;
+  onBackdropClick?: () => void;
   small?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="animate-modal-backdrop fixed inset-0 z-[100] grid place-items-center bg-[rgba(18,26,20,.35)] p-5 backdrop-blur-[4px]">
+    <div
+      className="animate-modal-backdrop fixed inset-0 z-[100] grid place-items-center bg-[rgba(18,26,20,.35)] p-5 backdrop-blur-[4px]"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onBackdropClick?.();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
