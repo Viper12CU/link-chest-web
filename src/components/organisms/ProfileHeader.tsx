@@ -1,12 +1,20 @@
 import { Eyebrow } from "@/components/atoms/Eyebrow";
 import { AvatarUploader } from "@/components/molecules/AvatarUploader";
 
-const STATS = [
-  { value: "248", label: "Enlaces" },
-  { value: "12", label: "Cofres" },
-];
+export function ProfileHeader({
+  name,
+  email,
+  stats,
+}: {
+  name: string;
+  email: string;
+  stats: { links: number; categories: number };
+}) {
+  const items = [
+    { value: String(stats.links), label: "Enlaces" },
+    { value: String(stats.categories), label: "Cofres" },
+  ];
 
-export function ProfileHeader({ name, email }: { name: string; email: string }) {
   return (
     <section
       aria-labelledby="profile-title"
@@ -34,7 +42,7 @@ export function ProfileHeader({ name, email }: { name: string; email: string }) 
           </div>
         </div>
         <dl className="mt-[22px] grid grid-cols-2 gap-3 max-[620px]:grid-cols-2 max-[620px]:gap-2">
-          {STATS.map((s) => (
+          {items.map((s) => (
             <div
               key={s.label}
               className="rounded-[13px] border border-line bg-[#fbfcfa] px-4 py-[13px] text-center dark:bg-[#1b231d]"
