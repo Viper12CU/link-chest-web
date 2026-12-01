@@ -1,10 +1,13 @@
 import { Icon } from "@/components/atoms/Icon";
 import { LinkCardMenu } from "@/components/molecules/LinkCardMenu";
-import { getDomain, iconForLink, type LinkDensity, type LinkItem } from "@/data/dashboard";
-
-function categoryIcon(categories: { name: string; emoji: string }[], name: string): string {
-  return categories.find((c) => c.name === name)?.emoji ?? "•";
-}
+import {
+  formatRelativeDate,
+  getDomain,
+  iconForLink,
+  type Category,
+  type LinkDensity,
+  type LinkItem,
+} from "@/data/dashboard";
 
 export function LinkCard({
   link,
@@ -13,11 +16,15 @@ export function LinkCard({
   density = "comfortable",
 }: {
   link: LinkItem;
-  categories: { name: string; emoji: string }[];
+  categories: Category[];
   layout?: "grid" | "list";
   density?: LinkDensity;
 }) {
   const compact = density === "compact";
+  const category = categories.find((c) => c.id === link.categoryId);
+  const categoryName = category?.name ?? "Sin categoría";
+  const categoryEmoji = category?.emoji ?? "•";
+  const date = formatRelativeDate(link.createdAt);
 
   if (layout === "list") {
     return (
@@ -42,7 +49,7 @@ export function LinkCard({
             {link.title}
           </h3>
           <p className="truncate text-[11px] text-muted">
-            {getDomain(link.url)} • {link.category} • {link.date}
+            {getDomain(link.url)} • {categoryName} • {date}
           </p>
           {!compact && (
             <p className="truncate text-[12px] leading-[1.55] text-[#7a847b] transition-colors duration-200 dark:text-muted">
@@ -59,7 +66,7 @@ export function LinkCard({
         >
           <Icon name="external" />
         </a>
-        <LinkCardMenu linkId={link.id} favorite={link.favorite} />
+        <LinkCardMenu linkId={link.id} />
       </article>
     );
   }
@@ -78,7 +85,7 @@ export function LinkCard({
         >
           {iconForLink(link)}
         </div>
-        <LinkCardMenu linkId={link.id} favorite={link.favorite} />
+        <LinkCardMenu linkId={link.id} />
       </div>
       <h3
         className={`font-display tracking-[-.02em] text-text transition-colors duration-200 ${
@@ -94,9 +101,9 @@ export function LinkCard({
       )}
       <div className={`flex items-center justify-between gap-2 ${compact ? "mb-[9px]" : "mb-[13px]"}`}>
         <span className="rounded-[5px] bg-[#eff4eb] px-[7px] py-1 text-[9px] font-bold text-[#73806f] transition-colors duration-200 dark:bg-surface-2 dark:text-muted">
-          {categoryIcon(categories, link.category)} {link.category}
+          {categoryEmoji} {categoryName}
         </span>
-        <span className="text-[9px] text-[#a2aaa2] transition-colors duration-200 dark:text-muted">{link.date}</span>
+        <span className="text-[9px] text-[#a2aaa2] transition-colors duration-200 dark:text-muted">{date}</span>
       </div>
       <a
         href={link.url}

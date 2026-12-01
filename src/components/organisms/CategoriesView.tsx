@@ -5,11 +5,16 @@ import { IconButton } from "@/components/atoms/IconButton";
 import { PrimaryButton } from "@/components/atoms/PrimaryButton";
 import { SectionHeading } from "@/components/molecules/SectionHeading";
 import { useDashboard } from "@/components/templates/DashboardProvider";
-import { DEFAULT_CATEGORY_ID } from "@/data/dashboard";
 
 export function CategoriesView() {
-  const { categories, countByCategory, openNewCategory, openEditCategory, requestDeleteCategory, openCategoryLinks } =
-    useDashboard();
+  const {
+    categories,
+    countByCategory,
+    openNewCategory,
+    openEditCategory,
+    requestDeleteCategory,
+    openCategoryLinks,
+  } = useDashboard();
 
   return (
     <section className="mx-auto max-w-[1500px] px-[34px] pb-[60px] pt-[35px] max-[820px]:px-[18px] max-[820px]:pb-[45px] max-[820px]:pt-7">
@@ -26,7 +31,7 @@ export function CategoriesView() {
       />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-[14px]">
         {categories.map((c) => {
-          const count = countByCategory(c.name);
+          const count = countByCategory(c.id);
           return (
             <article key={c.id} className="rounded-[18px] border border-line bg-white p-[19px] dark:bg-surface">
               <div className="flex justify-between">
@@ -37,7 +42,7 @@ export function CategoriesView() {
                   {c.emoji}
                 </div>
                 <div className="flex gap-[2px]">
-                  {c.id !== DEFAULT_CATEGORY_ID && (
+                  {!c.isDefault && (
                     <>
                       <IconButton
                         type="button"
@@ -65,7 +70,7 @@ export function CategoriesView() {
               </p>
               <button
                 type="button"
-                onClick={() => openCategoryLinks(c.name)}
+                onClick={() => openCategoryLinks(c.id)}
                 className="cursor-pointer rounded-[7px] bg-transparent px-[10px] py-[7px] text-[11px] font-bold text-[#7d877e] transition-colors hover:bg-surface-2 hover:text-text"
               >
                 Ver enlaces{" "}

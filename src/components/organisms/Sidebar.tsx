@@ -73,9 +73,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               key={category.id}
               icon={category.emoji}
               name={category.name}
-              count={countByCategory(category.name)}
+              count={countByCategory(category.id)}
               onClick={() => {
-                openCategoryLinks(category.name);
+                openCategoryLinks(category.id);
                 onClose();
               }}
             />

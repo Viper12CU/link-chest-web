@@ -3,8 +3,8 @@
 import { Icon } from "@/components/atoms/Icon";
 import { useDashboard } from "@/components/templates/DashboardProvider";
 
-export function LinkCardMenu({ linkId, favorite }: { linkId: number; favorite: boolean }) {
-  const { openMenuId, setOpenMenuId, copyLink, openEditLink, promptChangeCategory, toggleFavorite, requestDeleteLink } =
+export function LinkCardMenu({ linkId }: { linkId: string }) {
+  const { openMenuId, setOpenMenuId, copyLink, openEditLink, promptChangeCategory, requestDeleteLink } =
     useDashboard();
   const open = openMenuId === linkId;
 
@@ -48,17 +48,6 @@ export function LinkCardMenu({ linkId, favorite }: { linkId: number; favorite: b
           >
             <Icon name="category" className="mr-2 inline-block align-[-2px] text-[13px]" />
             Cambiar de cofre
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleFavorite(linkId)}
-            className="block w-full rounded-[7px] bg-transparent px-[9px] py-2 text-left text-[11px] text-[#5e685f] hover:bg-surface-2 hover:text-text"
-          >
-            <Icon
-              name={favorite ? "star-filled" : "star"}
-              className="mr-2 inline-block align-[-2px] text-[13px]"
-            />
-            {favorite ? "Quitar favorito" : "Añadir favorito"}
           </button>
           <button
             type="button"

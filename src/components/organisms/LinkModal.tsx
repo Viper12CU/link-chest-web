@@ -6,7 +6,7 @@ import { SecondaryButton } from "@/components/atoms/SecondaryButton";
 import { TextInput } from "@/components/atoms/TextInput";
 import { FormField } from "@/components/molecules/FormField";
 import { ModalShell } from "@/components/molecules/ModalShell";
-import { useDashboard } from "@/components/templates/DashboardProvider";
+import { useDashboard, type LinkPayload } from "@/components/templates/DashboardProvider";
 import type { Category, LinkItem } from "@/data/dashboard";
 
 const inputClass =
@@ -21,23 +21,36 @@ function LinkModalForm({
   editing: LinkItem | null;
   categories: Category[];
   onClose: () => void;
-  onSave: (payload: { title: string; description: string; url: string; category: string }, editingId: number | null) => void;
+  onSave: (payload: LinkPayload, editingId: string | null) => Promise<void>;
 }) {
   const [title, setTitle] = useState(editing?.title ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
   const [url, setUrl] = useState(editing?.url ?? "");
-  const [category, setCategory] = useState(editing?.category ?? categories[0]?.name ?? "");
+  const [categoryId, setCategoryId] = useState(
+    editing?.categoryId ?? categories[0]?.id ?? ""
+  );
+  const [pending, setPending] = useState(false);
 
   return (
     <ModalShell eyebrow="COLECCIÓN" title={editing ? "Editar enlace" : "Nuevo enlace"} onClose={onClose}>
       <form
         className="grid gap-[15px]"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          onSave(
-            { title: title.trim(), description: description.trim(), url: url.trim(), category },
-            editing?.id ?? null
-          );
+          setPending(true);
+          try {
+            await onSave(
+              {
+                title: title.trim(),
+                description: description.trim(),
+                url: url.trim(),
+                categoryId,
+              },
+              editing?.id ?? null
+            );
+          } finally {
+            setPending(false);
+          }
         }}
       >
         <FormField label="Título">
@@ -56,9 +69,9 @@ function LinkModalForm({
           <TextInput required type="url" placeholder="https://..." value={url} onChange={(e) => setUrl(e.target.value)} />
         </FormField>
         <FormField label="Cofre">
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
+          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
             {categories.map((c) => (
-              <option key={c.id} value={c.name}>
+              <option key={c.id} value={c.id}>
                 {c.emoji} {c.name}
               </option>
             ))}
@@ -68,7 +81,9 @@ function LinkModalForm({
           <SecondaryButton type="button" onClick={onClose}>
             Cancelar
           </SecondaryButton>
-          <PrimaryButton type="submit">Guardar enlace</PrimaryButton>
+          <PrimaryButton type="submit" disabled={pending}>
+            {pending ? "Guardando…" : "Guardar enlace"}
+          </PrimaryButton>
         </div>
       </form>
     </ModalShell>
